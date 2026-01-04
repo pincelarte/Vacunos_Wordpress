@@ -1,0 +1,25 @@
+# Base de Datos (No subir los archivos binarios de MySQL)
+mysql_data/
+db_data/
+
+# WordPress (No subir el núcleo, ya que Docker lo descarga solo)
+wp-admin/
+wp-includes/
+*.php
+!wp-content/
+
+# Exceptuar tus desarrollos dentro de wp-content
+# Solo queremos subir lo que vos programes
+wp-content/*
+!wp-content/themes/
+!wp-content/plugins/
+
+# Configuración sensible
+wp-config.php
+.env
+.htaccess
+
+# Logs y temporales
+*.log
+npm-debug.log*
+.DS_Store
