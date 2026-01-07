@@ -1,31 +1,134 @@
 <?php
+
 /**
  * Plugin Name: Gestión de Vacunos
- * Description: Sistema para control de caravanas, razas y pesajes.
- * Version: 1.0
+ * Description: CRUD completo: Crear, Leer, Actualizar y Borrar.
+ * Version: 1.1
  * Author: Juan Cruz
  */
 
-// Evitar el acceso directo al archivo por seguridad
-if ( ! defined( 'ABSPATH' ) ) {
-    exit;
-}
+if (!defined('ABSPATH')) exit;
 
-// Crear el menú en el escritorio de WordPress
 add_action('admin_menu', 'vacunos_crear_menu');
 
-function vacunos_crear_menu() {
-    add_menu_page(
-        'Gestión Vacunos',    // Título de la página
-        'Vacunos',           // Título del menú
-        'manage_options',     // Capacidad requerida (Administrador)
-        'vacunos_dashboard',  // Slug (ID del menú)
-        'vacunos_inicio',     // Función que muestra el contenido
-        'dashicons-database', // Icono (un barril de base de datos)
-        6                     // Posición
-    );
+function vacunos_crear_menu()
+{
+    add_menu_page('Gestión Vacunos', 'Vacunos', 'manage_options', 'vacunos_dashboard', 'vacunos_inicio', 'dashicons-database', 6);
 }
 
-function vacunos_inicio() {
-    echo '<div class="wrap"><h1>Gestión de Vacunos</h1><p>Bienvenido al sistema de control de ganado.</p></div>';
+function vacunos_inicio()
+{
+    global $wpdb;
+    $tabla = $wpdb->prefix . 'vacunos';
+    $mensaje = '';
+
+    // 1. LÓGICA DE BORRADO (DELETE)
+    if (isset($_GET['action']) && $_GET['action'] === 'delete' && isset($_GET['id'])) {
+        $wpdb->delete($tabla, array('id' => intval($_GET['id'])));
+        $mensaje = '<div class="updated"><p>Animal eliminado.</p></div>';
+    }
+
+    // 2. LÓGICA DE ACTUALIZACIÓN (UPDATE)
+    if (isset($_POST['actualizar_animal'])) {
+        $wpdb->update(
+            $tabla,
+            array(
+                'caravana'         => sanitize_text_field($_POST['caravana']),
+                'raza'             => sanitize_text_field($_POST['raza']),
+                'tipo'             => sanitize_text_field($_POST['tipo']),
+                'fecha_nacimiento' => $_POST['fecha_nacimiento']
+            ),
+            array('id' => intval($_POST['animal_id']))
+        );
+        $mensaje = '<div class="updated"><p>Animal actualizado.</p></div>';
+    }
+
+    // 3. LÓGICA DE INSERCIÓN (CREATE)
+    if (isset($_POST['guardar_animal'])) {
+        $wpdb->insert($tabla, array(
+            'caravana'         => sanitize_text_field($_POST['caravana']),
+            'raza'             => sanitize_text_field($_POST['raza']),
+            'tipo'             => sanitize_text_field($_POST['tipo']),
+            'fecha_nacimiento' => $_POST['fecha_nacimiento']
+        ));
+        $mensaje = '<div class="updated"><p>Animal registrado.</p></div>';
+    }
+
+    // 4. DETECCIÓN DE MODO EDICIÓN
+    $animal_a_editar = null;
+    if (isset($_GET['action']) && $_GET['action'] === 'edit' && isset($_GET['id'])) {
+        $animal_a_editar = $wpdb->get_row($wpdb->prepare("SELECT * FROM $tabla WHERE id = %d", $_GET['id']));
+    }
+
+    echo '<div class="wrap"><h1>Gestión de Vacunos</h1>' . $mensaje;
+
+    // 5. FORMULARIO ÚNICO (CARGA / EDICIÓN)
+?>
+    <form method="post" style="background:#fff; padding:15px; border:1px solid #ccd0d4; margin-bottom:20px;">
+        <h3><?php echo $animal_a_editar ? 'Editar Animal' : 'Registrar Nuevo Animal'; ?></h3>
+
+        <?php if ($animal_a_editar): ?>
+            <input type="hidden" name="animal_id" value="<?php echo $animal_a_editar->id; ?>">
+        <?php endif; ?>
+
+        <input type="text" name="caravana" placeholder="Caravana" value="<?php echo $animal_a_editar ? esc_attr($animal_a_editar->caravana) : ''; ?>" required>
+        <input type="text" name="raza" placeholder="Raza" value="<?php echo $animal_a_editar ? esc_attr($animal_a_editar->raza) : ''; ?>" required>
+
+        <select name="tipo">
+            <?php
+            $tipos = ['Vaca', 'Toro', 'Ternero', 'Novillo'];
+            foreach ($tipos as $t) {
+                $selected = ($animal_a_editar && $animal_a_editar->tipo == $t) ? 'selected' : '';
+                echo "<option value='$t' $selected>$t</option>";
+            }
+            ?>
+        </select>
+
+        <input type="date" name="fecha_nacimiento" value="<?php echo $animal_a_editar ? esc_attr($animal_a_editar->fecha_nacimiento) : ''; ?>" required>
+
+        <input type="submit" name="<?php echo $animal_a_editar ? 'actualizar_animal' : 'guardar_animal'; ?>"
+            class="button button-primary" value="<?php echo $animal_a_editar ? 'Actualizar' : 'Guardar'; ?>">
+
+        <?php if ($animal_a_editar): ?>
+            <a href="?page=vacunos_dashboard" class="button">Cancelar</a>
+        <?php endif; ?>
+    </form>
+    <?php
+
+    // 6. LISTADO (READ)
+    $resultados = $wpdb->get_results("SELECT * FROM $tabla ORDER BY id DESC");
+    ?>
+    <h2>Listado de Animales</h2>
+    <table class="wp-list-table widefat fixed striped">
+        <thead>
+            <tr>
+                <th>ID</th>
+                <th>Caravana</th>
+                <th>Raza</th>
+                <th>Tipo</th>
+                <th>F. Nacimiento</th>
+                <th>Acciones</th>
+            </tr>
+        </thead>
+        <tbody>
+            <?php foreach ($resultados as $fila):
+                $url_edit = "?page=vacunos_dashboard&action=edit&id=" . $fila->id;
+                $url_del  = "?page=vacunos_dashboard&action=delete&id=" . $fila->id;
+            ?>
+                <tr>
+                    <td><?php echo $fila->id; ?></td>
+                    <td><?php echo esc_html($fila->caravana); ?></td>
+                    <td><?php echo esc_html($fila->raza); ?></td>
+                    <td><?php echo esc_html($fila->tipo); ?></td>
+                    <td><?php echo esc_html($fila->fecha_nacimiento); ?></td>
+                    <td>
+                        <a href="<?php echo $url_edit; ?>" class="button">Editar</a>
+                        <a href="<?php echo $url_del; ?>" class="button" style="color:red;" onclick="return confirm('¿Borrar registro?')">Eliminar</a>
+                    </td>
+                </tr>
+            <?php endforeach; ?>
+        </tbody>
+    </table>
+    </div>
+<?php
 }
